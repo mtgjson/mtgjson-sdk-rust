@@ -286,15 +286,22 @@ impl MtgjsonSdk {
 
     /// Check for a newer MTGJSON version and reset views if stale.
     ///
-    /// Returns `true` if the data was stale and views were reset (meaning
-    /// subsequent queries will re-download data), or `false` if already
-    /// up to date.
+    /// Re-fetches Meta.json from the CDN and compares it against the version
+    /// each cached file was downloaded at. Returns `true` if any cached file
+    /// was stale and views were reset (meaning subsequent queries will
+    /// re-download the stale files), or `false` if already up to date.
+    ///
+    /// No cached files are deleted; use
+    /// [`CacheManager::clear`](crate::cache::CacheManager::clear) for that.
     pub fn refresh(&self) -> Result<bool> {
-        let stale = self.conn.cache.borrow_mut().is_stale()?;
+        let stale = {
+            let mut cache = self.conn.cache.borrow_mut();
+            cache.reset_remote_version();
+            cache.is_stale()?
+        };
         if stale {
-            self.conn.cache.borrow().clear()?;
             self.conn.reset_views();
-            eprintln!("MTGJSON data was stale; cache cleared and views reset");
+            eprintln!("MTGJSON data was stale; views reset");
         }
         Ok(stale)
     }
